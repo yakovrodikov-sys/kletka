@@ -1,0 +1,599 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>ИИ-решатель Клетка</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Unbounded:wght@500;700&display=swap">
+<style>
+/* Layout concept: чистая страница-лендинг; единственный смелый приём это тетрадь в клетку с красной линией полей, в ней показывается решение. */
+:root {
+  --bg: #F5F7FC;
+  --surface: #FFFFFF;
+  --ink: #14213D;
+  --muted: #566085;
+  --line: #D8DEEE;
+  --pen: #2447D6;
+  --pen-soft: #E3E9FF;
+  --on-pen: #FFFFFF;
+  --red: #C93434;
+  --ok: #1B7F54;
+  --paper: #FCFDFF;
+  --grid: #D3DCF2;
+  --f-display: 'Unbounded', 'Golos Text', system-ui, sans-serif;
+  --f-body: 'Golos Text', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --f-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --f-hand: 'Caveat', 'Segoe Script', cursive;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1424; --surface: #151C30; --ink: #E8ECFA; --muted: #98A2C6; --line: #26304F;
+    --pen: #8EA6FF; --pen-soft: #1E2A55; --on-pen: #0E1424; --red: #FF8080; --ok: #5DD39E;
+    --paper: #121A2E; --grid: #222C4B; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1424; --surface: #151C30; --ink: #E8ECFA; --muted: #98A2C6; --line: #26304F;
+  --pen: #8EA6FF; --pen-soft: #1E2A55; --on-pen: #0E1424; --red: #FF8080; --ok: #5DD39E;
+  --paper: #121A2E; --grid: #222C4B; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--f-body);
+  font-size: 16px;
+  line-height: 1.6;
+  padding-block: 8px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1080px; margin: 0 auto; }
+a { color: var(--pen); }
+:focus-visible { outline: 2px solid var(--pen); outline-offset: 2px; }
+h1, h2, h3 { font-family: var(--f-display); font-weight: 700; line-height: 1.15; text-wrap: balance; margin: 0; }
+p { margin: 0; }
+
+/* header */
+.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; padding-block: 16px; }
+.brand { display: flex; align-items: center; gap: 10px; font-family: var(--f-display); font-weight: 700; font-size: 1.05rem; text-decoration: none; color: var(--ink); }
+.mark { width: 24px; height: 24px; border: 2px solid var(--pen); border-radius: 3px;
+  background-image: linear-gradient(var(--pen) 2px, transparent 2px), linear-gradient(90deg, var(--pen) 2px, transparent 2px);
+  background-size: 10px 10px; background-position: 4px 4px; opacity: .9; }
+.top nav { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: .95rem; }
+.top nav a { color: var(--muted); text-decoration: none; padding-block: 4px; }
+.top nav a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 40px; align-items: center; padding-block: 40px 56px; }
+.eyebrow { font-family: var(--f-mono); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--pen); margin-bottom: 16px; }
+.hero h1 { font-size: clamp(1.9rem, 4.6vw, 3.1rem); }
+.lead { margin-top: 20px; font-size: 1.1rem; color: var(--muted); max-width: 56ch; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.btn { font: inherit; font-weight: 600; font-size: .95rem; border-radius: 6px; padding: 11px 18px; border: 1.5px solid var(--pen); cursor: pointer; text-decoration: none; display: inline-block; line-height: 1.3; }
+.btn.primary { background: var(--pen); color: var(--on-pen); }
+.btn.ghost { background: transparent; color: var(--pen); }
+.btn:hover:not(:disabled) { filter: brightness(1.08); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.small { padding: 8px 14px; font-size: .9rem; }
+
+/* notebook */
+.nbk {
+  position: relative;
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 22px 22px 22px 60px;
+}
+.nbk::before { content: ""; position: absolute; top: 0; bottom: 0; left: 40px; width: 2px; background: var(--red); opacity: .65; }
+.nbk .label { font-family: var(--f-mono); font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.nbk .statement { font-weight: 600; font-size: 1.05rem; margin-bottom: 14px; }
+.f { font-family: var(--f-mono); font-size: .92rem; line-height: 1.75; overflow-wrap: anywhere; }
+.mark-hand { font-family: var(--f-hand); font-weight: 600; font-size: 1.7rem; color: var(--ok); line-height: 1; margin-top: 8px; transform: rotate(-3deg); display: inline-block; }
+
+/* sections */
+section { padding-block: 56px 8px; }
+.sec-head { margin-bottom: 28px; max-width: 62ch; }
+.sec-head h2 { font-size: clamp(1.4rem, 3vw, 1.9rem); }
+.sec-head p { margin-top: 12px; color: var(--muted); }
+
+/* demo */
+.demo { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.panel h3 { font-family: var(--f-body); font-size: .8rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab { font: inherit; font-size: .9rem; font-weight: 500; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--pen-soft); border-color: var(--pen); color: var(--pen); font-weight: 600; }
+.chips { display: flex; flex-direction: column; gap: 6px; }
+.chip { font: inherit; font-size: .9rem; text-align: left; padding: 9px 12px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+.chip.on { border-color: var(--pen); background: var(--pen-soft); }
+.chip .m { font-family: var(--f-mono); font-size: .85rem; }
+.coef { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.coef label { display: flex; flex-direction: column; gap: 4px; font-family: var(--f-mono); font-size: .85rem; color: var(--muted); }
+.field { font: inherit; font-family: var(--f-mono); font-size: .95rem; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); min-width: 0; }
+.coef .field { width: 78px; }
+.coef-note { font-size: .85rem; color: var(--muted); }
+.row { display: flex; gap: 8px; }
+.row .field { flex: 1; }
+.remark { font-family: var(--f-hand); font-weight: 600; font-size: 1.45rem; line-height: 1.2; margin-top: 10px; min-height: 1.2em; }
+.remark.ok { color: var(--ok); }
+.remark.err { color: var(--red); }
+
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.steps li { animation: in .25s ease-out; }
+@keyframes in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .steps li { animation: none; } }
+.st { font-weight: 600; }
+.st .n { font-family: var(--f-mono); font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--pen); margin-right: 8px; }
+.empty { color: var(--muted); font-family: var(--f-hand); font-weight: 600; font-size: 1.35rem; line-height: 1.3; }
+.final { margin-top: 16px; padding-top: 12px; border-top: 2px solid var(--red); font-weight: 600; }
+.final span { font-family: var(--f-mono); font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--red); margin-right: 8px; }
+.tools { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.note { margin-top: 16px; font-size: .9rem; color: var(--muted); max-width: 80ch; }
+
+/* features */
+.feat { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+.feat > div { border-top: 2px solid var(--ink); padding-block: 16px 28px; }
+.feat h3 { font-size: 1.05rem; font-family: var(--f-body); font-weight: 600; margin-bottom: 6px; }
+.feat p { color: var(--muted); }
+
+/* process */
+.flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; counter-reset: s; }
+.flow li { border-top: 2px solid var(--pen); padding-top: 14px; }
+.flow .k { font-family: var(--f-mono); font-size: .8rem; color: var(--pen); }
+.flow h3 { font-family: var(--f-body); font-size: 1.02rem; font-weight: 600; margin: 4px 0 6px; }
+.flow p { color: var(--muted); font-size: .95rem; }
+.parts { margin-top: 36px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 40px; }
+.parts dt { font-weight: 600; }
+.parts dd { margin: 0 0 8px; color: var(--muted); font-size: .95rem; }
+
+/* table */
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 560px; }
+th, td { text-align: left; padding: 14px 16px; vertical-align: top; border-bottom: 1px solid var(--line); }
+th { font-family: var(--f-mono); font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+tr:last-child td { border-bottom: 0; }
+td:first-child { font-weight: 600; white-space: nowrap; }
+
+/* limits */
+.limits { display: grid; gap: 14px; max-width: 70ch; padding: 0; list-style: none; margin: 0; }
+.limits li { padding-left: 20px; position: relative; }
+.limits li::before { content: ""; position: absolute; left: 0; top: .7em; width: 8px; height: 2px; background: var(--red); }
+footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+
+@media (max-width: 860px) {
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-block: 24px 40px; }
+  .demo { grid-template-columns: minmax(0, 1fr); }
+  .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .feat, .parts, .flow { grid-template-columns: minmax(0, 1fr); }
+  .nbk { padding: 18px 16px 18px 48px; }
+  .nbk::before { left: 32px; }
+}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#demo"><span class="mark" aria-hidden="true"></span>Клетка</a>
+    <nav aria-label="Разделы">
+      <a href="#demo">Демо</a>
+      <a href="#how">Как работает</a>
+      <a href="#subjects">Предметы</a>
+      <a href="#limits">Ограничения</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <div>
+      <p class="eyebrow">ИИ-система для учебных задач</p>
+      <h1>Решает задачу и объясняет каждый шаг</h1>
+      <p class="lead">Клетка разбирает задачи по математике, физике и информатике, показывает ход решения и проверяет ответ ученика. Шаги открываются по одному, чтобы сначала подумать самому.</p>
+      <div class="cta">
+        <a class="btn primary" href="#demo">Попробовать на задаче</a>
+        <a class="btn ghost" href="#how">Как это устроено</a>
+      </div>
+    </div>
+    <div class="nbk" aria-label="Пример решения в тетради">
+      <p class="label">Задача</p>
+      <p class="statement">Решите уравнение: x² − 5x + 6 = 0</p>
+      <p class="f">D = (−5)² − 4·1·6 = 1<br>x₁ = (5 + 1) / 2 = 3<br>x₂ = (5 − 1) / 2 = 2</p>
+      <p class="mark-hand">Верно, ответ проверен</p>
+    </div>
+  </div>
+
+  <section id="demo">
+    <div class="sec-head">
+      <h2>Попробуйте на задаче</h2>
+      <p>Выберите предмет и задачу, откройте решение по шагам или введите свой ответ. В математике можно задать любые коэффициенты квадратного уравнения.</p>
+    </div>
+
+    <div class="demo">
+      <div class="panel">
+        <div>
+          <h3>Предмет</h3>
+          <div class="tabs" role="tablist" id="tabs"></div>
+        </div>
+        <div>
+          <h3>Задача</h3>
+          <div class="chips" id="chips"></div>
+        </div>
+        <div id="coefBox">
+          <h3>Свои коэффициенты</h3>
+          <div class="coef">
+            <label for="ca">a (при x²)<input class="field" id="ca" inputmode="decimal" value="1" autocomplete="off"></label>
+            <label for="cb">b (при x)<input class="field" id="cb" inputmode="decimal" value="-5" autocomplete="off"></label>
+            <label for="cc">c<input class="field" id="cc" inputmode="decimal" value="6" autocomplete="off"></label>
+          </div>
+          <p class="coef-note" style="margin-top:8px">Уравнение вида ax² + bx + c = 0</p>
+        </div>
+        <div>
+          <h3>Твой ответ</h3>
+          <div class="row">
+            <input class="field" id="ans" placeholder="Например: 2; 3" autocomplete="off" aria-label="Твой ответ">
+            <button class="btn primary small" id="check" type="button">Проверить</button>
+          </div>
+          <p class="remark" id="remark" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div>
+        <div class="nbk" id="nb"></div>
+        <div class="tools">
+          <button class="btn primary small" id="next" type="button">Открыть первый шаг</button>
+          <button class="btn ghost small" id="all" type="button">Показать всё решение</button>
+          <button class="btn ghost small" id="reset" type="button">Сначала</button>
+        </div>
+      </div>
+    </div>
+    <p class="note">Как устроена демонстрация: квадратное уравнение решает скрипт на этой странице, а решения по физике и информатике заготовлены заранее. В полной системе ход решения строит языковая модель, а вычисления выполняет отдельный модуль.</p>
+  </section>
+
+  <section id="features">
+    <div class="sec-head"><h2>Что умеет система</h2></div>
+    <div class="feat">
+      <div><h3>Решение по шагам</h3><p>Каждый шаг записан с формулой и коротким пояснением. Ученик видит, откуда взялось число, а не только итоговый ответ.</p></div>
+      <div><h3>Подсказки по порядку</h3><p>Шаги открываются по одному. Можно остановиться на первом, если дальше получается самому.</p></div>
+      <div><h3>Проверка ответа ученика</h3><p>Система сравнивает ответ с решением и подсказывает, где вероятна ошибка: единицы измерения, знак или округление.</p></div>
+      <div><h3>Проверка подстановкой</h3><p>Найденный ответ подставляется обратно в условие. Если равенство не сходится, решение не считается готовым.</p></div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="sec-head">
+      <h2>Как это работает</h2>
+      <p>Путь задачи от условия до объяснения проходит четыре этапа.</p>
+    </div>
+    <ol class="flow">
+      <li><span class="k">1</span><h3>Приём условия</h3><p>Ученик вводит условие текстом или присылает фото тетради. Фото переводится в текст.</p></li>
+      <li><span class="k">2</span><h3>Тип задачи</h3><p>Система определяет, что это: уравнение, движение, объём информации. От типа зависит метод.</p></li>
+      <li><span class="k">3</span><h3>Построение решения</h3><p>Модель составляет план решения. Точные расчёты выполняет программа, а не нейросеть.</p></li>
+      <li><span class="k">4</span><h3>Проверка и объяснение</h3><p>Ответ проверяется подстановкой и единицами измерения, затем объясняется простыми словами.</p></li>
+    </ol>
+    <dl class="parts">
+      <div><dt>Интерфейс</dt><dd>Веб-страница с вводом условия и «тетрадью», где появляется решение.</dd></div>
+      <div><dt>Сервер</dt><dd>Принимает задачу, передаёт её в модель и хранит историю решений ученика.</dd></div>
+      <div><dt>Языковая модель</dt><dd>Определяет тип задачи, строит план и пишет пояснения к шагам.</dd></div>
+      <div><dt>Модуль вычислений</dt><dd>Считает точно: корни, дроби, перевод единиц, системы счисления.</dd></div>
+    </dl>
+  </section>
+
+  <section id="subjects">
+    <div class="sec-head"><h2>Предметы и типы задач</h2></div>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Предмет</th><th>Типы задач</th><th>Как проверяется ответ</th></tr></thead>
+        <tbody>
+          <tr><td>Математика</td><td>Линейные и квадратные уравнения, системы уравнений, текстовые задачи</td><td>Подстановка корней в исходное уравнение</td></tr>
+          <tr><td>Физика</td><td>Скорость и путь, законы Ньютона, простые электрические цепи</td><td>Единицы измерения и порядок величины</td></tr>
+          <tr><td>Информатика</td><td>Объём информации, системы счисления, логические выражения</td><td>Обратный перевод и повторный пересчёт</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="limits">
+    <div class="sec-head"><h2>Ограничения</h2></div>
+    <ul class="limits">
+      <li>Нейросеть может ошибаться. Поэтому каждый ответ проверяется подстановкой и не принимается на веру.</li>
+      <li>Клетка нужна, чтобы разобраться в задаче. Списывать готовое решение вместо своего нечестно по отношению к себе и к учителю.</li>
+      <li>В демонстрации три предмета и несколько типов задач. Остальные типы пока не поддерживаются.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <span>Клетка. Учебный проект, 2026</span>
+    <span>ИИ-система для решения учебных задач</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  // PURE-START
+  function fmt(n) {
+    var r = Math.round(n * 10000) / 10000;
+    if (Object.is(r, -0)) r = 0;
+    return String(r).replace('.', ',').replace('-', '−');
+  }
+  function wrap(n) { return n < 0 ? '(' + fmt(n) + ')' : fmt(n); }
+  function eqText(a, b, c) {
+    var parts = [];
+    function add(coef, v) {
+      if (coef === 0) return;
+      var abs = Math.abs(coef);
+      var num = (abs === 1 && v) ? '' : fmt(abs);
+      parts.push({ sign: coef < 0 ? '−' : '+', txt: num + v });
+    }
+    add(a, 'x²'); add(b, 'x'); add(c, '');
+    if (!parts.length) return '0 = 0';
+    var s = (parts[0].sign === '−' ? '−' : '') + parts[0].txt;
+    for (var i = 1; i < parts.length; i++) s += ' ' + parts[i].sign + ' ' + parts[i].txt;
+    return s + ' = 0';
+  }
+  function nums(s) {
+    s = s.replace(/[−–—]/g, '-').replace(/[xх]\s*[12₁₂]?\s*=/gi, ' ');
+    s = s.replace(/(\d)\s(?=\d{3}(\D|$))/g, '$1');
+    s = s.replace(/(-?\d+(?:[.,]\d+)?)\s*\/\s*(\d+(?:[.,]\d+)?)/g, function (m, p, q) {
+      return String(parseFloat(p.replace(',', '.')) / parseFloat(q.replace(',', '.')));
+    });
+    var m = s.match(/-?\d+(?:[.,]\d+)?/g) || [];
+    return m.map(function (x) { return parseFloat(x.replace(',', '.')); });
+  }
+  function solveQuad(a, b, c) {
+    var st = 'Решите уравнение: ' + eqText(a, b, c);
+    var steps = [];
+    if (a === 0) {
+      steps.push({ t: 'Определяем вид уравнения', b: ['Старший коэффициент a = 0, значит уравнение линейное:', eqText(0, b, c)] });
+      if (b === 0) {
+        if (c === 0) {
+          steps.push({ t: 'Анализируем', b: ['Получаем 0 = 0. Это верно при любом x.'] });
+          return { statement: st, steps: steps, answerText: 'x — любое число', roots: [], kind: 'any' };
+        }
+        steps.push({ t: 'Анализируем', b: ['Получаем ' + fmt(c) + ' = 0. Это неверно ни при каком x.'] });
+        return { statement: st, steps: steps, answerText: 'решений нет', roots: [], kind: 'none' };
+      }
+      var x = -c / b;
+      steps.push({ t: 'Находим x', b: ['x = −c / b = ' + fmt(-c) + ' / ' + wrap(b) + ' = ' + fmt(x)] });
+      steps.push({ t: 'Проверяем подстановкой', b: ['При x = ' + fmt(x) + ' левая часть равна 0, значит корень верный.'] });
+      return { statement: st, steps: steps, answerText: 'x = ' + fmt(x), roots: [x], kind: 'lin' };
+    }
+    var D = b * b - 4 * a * c;
+    D = Math.round(D * 1e9) / 1e9;
+    steps.push({ t: 'Выписываем коэффициенты', b: ['a = ' + fmt(a) + ',  b = ' + fmt(b) + ',  c = ' + fmt(c)] });
+    steps.push({ t: 'Считаем дискриминант', b: ['D = b² − 4ac', 'D = ' + wrap(b) + '² − 4·' + wrap(a) + '·' + wrap(c) + ' = ' + fmt(D)] });
+    if (D < 0) {
+      steps.push({ t: 'Смотрим на знак D', b: ['D < 0, значит действительных корней нет: из отрицательного числа нельзя извлечь квадратный корень.'] });
+      return { statement: st, steps: steps, answerText: 'действительных корней нет', roots: [], kind: 'none' };
+    }
+    function isExact(v) { return Math.abs(v * 10000 - Math.round(v * 10000)) < 1e-6; }
+    function substCheck(rs) {
+      return rs.map(function (r) {
+        var val = a * r * r + b * r + c;
+        return 'При x = ' + fmt(r) + ' левая часть равна ' + (Math.abs(val) < 1e-6 ? '0' : fmt(val)) + (Math.abs(val) < 1e-6 ? ', корень верный.' : '.');
+      });
+    }
+    if (D === 0) {
+      var x0 = -b / (2 * a);
+      steps.push({ t: 'Смотрим на знак D', b: ['D = 0, значит корень один (два совпавших корня).'] });
+      steps.push({ t: 'Находим корень', b: ['x = −b / 2a = ' + fmt(-b) + ' / ' + fmt(2 * a) + ' = ' + fmt(x0)] });
+      steps.push({ t: 'Проверяем подстановкой', b: substCheck([x0]) });
+      return { statement: st, steps: steps, answerText: 'x = ' + fmt(x0), roots: [x0], kind: 'one' };
+    }
+    var sq = Math.sqrt(D);
+    var x1 = (-b + sq) / (2 * a);
+    var x2 = (-b - sq) / (2 * a);
+    var sqTxt = isExact(sq) ? fmt(sq) : '√' + fmt(D);
+    var s1 = isExact(x1) ? ' = ' : ' ≈ ';
+    var s2 = isExact(x2) ? ' = ' : ' ≈ ';
+    steps.push({ t: 'Смотрим на знак D', b: ['D > 0, значит у уравнения два различных корня.'] });
+    steps.push({ t: 'Находим корни', b: [
+      'x₁ = (−b + √D) / 2a = (' + fmt(-b) + ' + ' + sqTxt + ') / ' + fmt(2 * a) + s1 + fmt(x1),
+      'x₂ = (−b − √D) / 2a = (' + fmt(-b) + ' − ' + sqTxt + ') / ' + fmt(2 * a) + s2 + fmt(x2)
+    ] });
+    steps.push({ t: 'Проверяем подстановкой', b: substCheck([x1, x2]) });
+    return { statement: st, steps: steps, answerText: 'x₁' + s1 + fmt(x1) + ';  x₂' + s2 + fmt(x2), roots: [x1, x2], kind: 'two' };
+  }
+  function checkQuad(sol, input) {
+    var s = input.trim();
+    if (!s) return { ok: false, msg: 'Впиши свой ответ, потом проверим.' };
+    if (sol.kind === 'none') {
+      return /нет|не\s*име|пуст|∅/i.test(s)
+        ? { ok: true, msg: 'Верно! Ответ найден.' }
+        : { ok: false, msg: 'Посчитай дискриминант. Что он говорит о корнях?' };
+    }
+    if (sol.kind === 'any') {
+      return /люб|беск|все|вся/i.test(s)
+        ? { ok: true, msg: 'Верно! Ответ найден.' }
+        : { ok: false, msg: 'Упрости уравнение. Какое равенство получается?' };
+    }
+    var raw = nums(s), got = [];
+    raw.forEach(function (g) { if (!got.some(function (h) { return Math.abs(h - g) < 0.01; })) got.push(g); });
+    if (!got.length) return { ok: false, msg: 'Ответ нужен числом, например: 2; 3.' };
+    var need = sol.roots;
+    var match = need.every(function (r) { return got.some(function (g) { return Math.abs(g - r) < 0.01; }); }) &&
+                got.every(function (g) { return need.some(function (r) { return Math.abs(g - r) < 0.01; }); });
+    if (match) return { ok: true, msg: 'Верно! Корни совпадают с решением.' };
+    if (got.length !== need.length) return { ok: false, msg: 'Корней должно быть ' + need.length + '. Сверься с шагом про дискриминант.' };
+    return { ok: false, msg: 'Числа не сходятся. Проверь знаки в формуле корней.' };
+  }
+  function checkStatic(t, input) {
+    var s = input.trim();
+    if (!s) return { ok: false, msg: 'Впиши свой ответ, потом проверим.' };
+    var got = nums(s);
+    if (!got.length) return { ok: false, msg: 'Ответ нужен числом.' };
+    if (got.some(function (g) { return Math.abs(g - t.ans) <= t.tol; })) return { ok: true, msg: 'Верно! ' + t.okMsg };
+    var near = t.near || [];
+    for (var i = 0; i < near.length; i++) {
+      var n = near[i];
+      if (got.some(function (g) { return Math.abs(g - n.v) <= (n.tol || 0.01); })) return { ok: false, msg: n.msg };
+    }
+    return { ok: false, msg: 'Пока не сходится. Открой шаги и сравни со своим ходом решения.' };
+  }
+  // PURE-END
+
+  var TASKS = {
+    physics: [
+      {
+        label: 'Средняя скорость',
+        statement: 'Автомобиль проехал 150 км за 2 ч 30 мин. Найдите среднюю скорость в м/с.',
+        steps: [
+          { t: 'Записываем «Дано» и переводим единицы', b: ['s = 150 км = 150 000 м', 't = 2 ч 30 мин = 2,5 ч = 9 000 с'] },
+          { t: 'Выбираем формулу', b: ['v = s / t'] },
+          { t: 'Подставляем и считаем', b: ['v = 150 000 м / 9 000 с ≈ 16,67 м/с'] },
+          { t: 'Проверяем', b: ['16,67 м/с · 3,6 ≈ 60 км/ч', 'Прямой счёт даёт то же: 150 км / 2,5 ч = 60 км/ч.'] }
+        ],
+        answerText: 'v ≈ 16,67 м/с', ans: 16.67, tol: 0.05, okMsg: 'Единицы переведены правильно.',
+        near: [{ v: 60, tol: 0.5, msg: '60 — это км/ч, а в задаче нужны м/с.' }]
+      },
+      {
+        label: 'Второй закон Ньютона',
+        statement: 'Тело массой 2 кг движется с ускорением 3 м/с². Найдите равнодействующую силу в ньютонах.',
+        steps: [
+          { t: 'Записываем «Дано»', b: ['m = 2 кг', 'a = 3 м/с²'] },
+          { t: 'Выбираем закон', b: ['Второй закон Ньютона: F = m·a'] },
+          { t: 'Подставляем и считаем', b: ['F = 2 кг · 3 м/с² = 6 Н'] },
+          { t: 'Проверяем единицы', b: ['кг · м/с² = Н, значит единицы сошлись.'] }
+        ],
+        answerText: 'F = 6 Н', ans: 6, tol: 0.01, okMsg: 'Сила найдена правильно.', near: []
+      }
+    ],
+    info: [
+      {
+        label: 'Объём сообщения',
+        statement: 'Сообщение состоит из 128 символов. Алфавит содержит 32 символа. Найдите информационный объём сообщения в битах.',
+        steps: [
+          { t: 'Записываем «Дано»', b: ['K = 128 символов', 'N = 32 символа в алфавите'] },
+          { t: 'Находим вес одного символа', b: ['N = 2^i, то есть 32 = 2^i', '2⁵ = 32, значит i = 5 бит'] },
+          { t: 'Считаем объём сообщения', b: ['I = K · i = 128 · 5 = 640 бит'] },
+          { t: 'Проверяем переводом в байты', b: ['640 / 8 = 80 байт, а 80 · 8 снова даёт 640 бит.'] }
+        ],
+        answerText: 'I = 640 бит (80 байт)', ans: 640, tol: 0.01, okMsg: 'Вес символа и объём найдены правильно.',
+        near: [{ v: 80, msg: '80 — это байты, а в задаче нужны биты.' }, { v: 5, msg: '5 бит — это вес одного символа. Умножь его на число символов.' }]
+      },
+      {
+        label: 'Размер рисунка',
+        statement: 'Рисунок размером 100 × 50 пикселей, на каждый пиксель отведено 8 бит. Найдите объём рисунка в байтах.',
+        steps: [
+          { t: 'Считаем число пикселей', b: ['K = 100 · 50 = 5 000 пикселей'] },
+          { t: 'Считаем объём в битах', b: ['I = K · i = 5 000 · 8 = 40 000 бит'] },
+          { t: 'Переводим в байты', b: ['1 байт = 8 бит', '40 000 / 8 = 5 000 байт'] },
+          { t: 'Проверяем', b: ['5 000 байт = 5 000 · 8 = 40 000 бит, значит всё сходится.'] }
+        ],
+        answerText: 'I = 5 000 байт', ans: 5000, tol: 0.01, okMsg: 'Перевод в байты выполнен правильно.',
+        near: [{ v: 40000, msg: '40 000 — это биты, а нужны байты. Раздели на 8.' }]
+      }
+    ]
+  };
+  var MATH_PRESETS = [
+    { label: 'x² − 5x + 6 = 0', a: 1, b: -5, c: 6 },
+    { label: 'x² − 6x + 9 = 0', a: 1, b: -6, c: 9 },
+    { label: '2x² + x + 3 = 0', a: 2, b: 1, c: 3 },
+    { label: '2x² − 3x − 5 = 0', a: 2, b: -3, c: -5 }
+  ];
+  var NAMES = { math: 'Математика', physics: 'Физика', info: 'Информатика' };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var S = { subject: 'math', preset: 0, shown: 0, sol: null };
+
+  function readCoef() {
+    var v = ['ca', 'cb', 'cc'].map(function (id) {
+      var t = $(id).value.trim().replace(',', '.');
+      return t === '' ? NaN : Number(t);
+    });
+    return v.every(function (n) { return isFinite(n) && Math.abs(n) <= 1e6; }) ? v : null;
+  }
+  function build() {
+    if (S.subject === 'math') {
+      var c = readCoef();
+      if (!c) { S.sol = null; return; }
+      var sol = solveQuad(c[0], c[1], c[2]);
+      sol.check = function (inp) { return checkQuad(sol, inp); };
+      S.sol = sol;
+    } else {
+      var t = TASKS[S.subject][S.preset];
+      S.sol = { statement: t.statement, steps: t.steps, answerText: t.answerText, check: function (inp) { return checkStatic(t, inp); } };
+    }
+  }
+  function clearRemark() { var r = $('remark'); r.textContent = ''; r.className = 'remark'; }
+  function reload() { build(); S.shown = 0; clearRemark(); render(); }
+
+  function renderTabs() {
+    var h = '';
+    Object.keys(NAMES).forEach(function (k) {
+      h += '<button type="button" class="tab" role="tab" data-k="' + k + '" aria-selected="' + (k === S.subject) + '">' + NAMES[k] + '</button>';
+    });
+    $('tabs').innerHTML = h;
+  }
+  function renderChips() {
+    var list = S.subject === 'math' ? MATH_PRESETS : TASKS[S.subject];
+    var h = '';
+    list.forEach(function (p, i) {
+      h += '<button type="button" class="chip' + (i === S.preset ? ' on' : '') + '" data-i="' + i + '">' +
+        (S.subject === 'math' ? '<span class="m">' + p.label + '</span>' : p.label) + '</button>';
+    });
+    $('chips').innerHTML = h;
+    $('coefBox').hidden = S.subject !== 'math';
+  }
+  function renderNB() {
+    var nb = $('nb'), sol = S.sol;
+    var next = $('next'), all = $('all');
+    if (!sol) {
+      nb.innerHTML = '<p class="label">Задача</p><p class="statement">Введи числа a, b и c в левой панели.</p>';
+      next.disabled = all.disabled = true; next.textContent = 'Открыть первый шаг';
+      return;
+    }
+    var total = sol.steps.length;
+    var h = '<p class="label">Задача</p><p class="statement">' + sol.statement + '</p>';
+    if (S.shown === 0) {
+      h += '<p class="empty">Тетрадь пока пуста. Сначала попробуй решить сам, потом открой первый шаг.</p>';
+    } else {
+      h += '<ol class="steps">';
+      for (var i = 0; i < S.shown; i++) {
+        var st = sol.steps[i];
+        h += '<li><div class="st"><span class="n">Шаг ' + (i + 1) + '</span>' + st.t + '</div><div class="f">' + st.b.join('<br>') + '</div></li>';
+      }
+      h += '</ol>';
+      if (S.shown === total) h += '<p class="final"><span>Ответ</span>' + sol.answerText + '</p>';
+    }
+    nb.innerHTML = h;
+    next.disabled = S.shown >= total;
+    all.disabled = S.shown >= total;
+    next.textContent = S.shown === 0 ? 'Открыть первый шаг' : (S.shown < total ? 'Следующий шаг (' + (S.shown + 1) + ' из ' + total + ')' : 'Все шаги открыты');
+  }
+  function render() { renderTabs(); renderChips(); renderNB(); }
+
+  $('tabs').addEventListener('click', function (e) {
+    var b = e.target.closest('.tab'); if (!b) return;
+    S.subject = b.getAttribute('data-k'); S.preset = 0;
+    if (S.subject === 'math') { var p = MATH_PRESETS[0]; $('ca').value = p.a; $('cb').value = p.b; $('cc').value = p.c; }
+    $('ans').value = ''; reload();
+  });
+  $('chips').addEventListener('click', function (e) {
+    var b = e.target.closest('.chip'); if (!b) return;
+    S.preset = Number(b.getAttribute('data-i'));
+    if (S.subject === 'math') { var p = MATH_PRESETS[S.preset]; $('ca').value = p.a; $('cb').value = p.b; $('cc').value = p.c; }
+    $('ans').value = ''; reload();
+  });
+  ['ca', 'cb', 'cc'].forEach(function (id) {
+    $(id).addEventListener('input', function () { S.preset = -1; $('ans').value = ''; reload(); });
+  });
+  $('next').addEventListener('click', function () { if (S.sol && S.shown < S.sol.steps.length) { S.shown++; renderNB(); } });
+  $('all').addEventListener('click', function () { if (S.sol) { S.shown = S.sol.steps.length; renderNB(); } });
+  $('reset').addEventListener('click', function () { S.shown = 0; clearRemark(); $('ans').value = ''; renderNB(); });
+  function doCheck() {
+    if (!S.sol) return;
+    var res = S.sol.check($('ans').value);
+    var r = $('remark');
+    r.textContent = res.msg;
+    r.className = 'remark ' + (res.ok ? 'ok' : 'err');
+  }
+  $('check').addEventListener('click', doCheck);
+  $('ans').addEventListener('keydown', function (e) { if (e.key === 'Enter') doCheck(); });
+
+  reload();
+})();
+</script>
+
+</body></html>
